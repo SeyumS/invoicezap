@@ -1,23 +1,34 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
 import {
   ArrowLeft,
+  Bell,
+  Check,
+  CheckCircle,
+  Clock,
   Download,
   Edit,
-  CheckCircle,
   LoaderCircle,
   SendHorizontal,
+  X,
 } from "lucide-react";
-import { doc, getDoc } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+} from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { getInvoice, updateInvoiceStatus } from "@/lib/invoices";
 import { downloadInvoicePDF } from "@/lib/generateInvoicePDF";
-import type { InvoiceDoc, InvoiceStatus } from "@/types";
+import type { InvoiceDoc, InvoiceStatus, ReminderDoc, ReminderType } from "@/types";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -32,10 +43,10 @@ const fmtTs = (ts: { toDate(): Date } | null | undefined): string =>
 type StatusStyle = { pill: string; dot: string };
 
 const STATUS_STYLES: Record<InvoiceStatus, StatusStyle> = {
-  draft:   { pill: "bg-zinc-100 text-zinc-600",     dot: "bg-zinc-400" },
-  sent:    { pill: "bg-blue-50 text-blue-600",      dot: "bg-blue-500" },
+  draft:   { pill: "bg-zinc-100 text-zinc-600",      dot: "bg-zinc-400"    },
+  sent:    { pill: "bg-blue-50 text-blue-600",       dot: "bg-blue-500"    },
   paid:    { pill: "bg-emerald-50 text-emerald-600", dot: "bg-emerald-500" },
-  overdue: { pill: "bg-red-50 text-red-600",        dot: "bg-red-500" },
+  overdue: { pill: "bg-red-50 text-red-600",         dot: "bg-red-500"     },
 };
 
 function StatusBadge({ status }: { status: InvoiceStatus }) {
@@ -45,6 +56,54 @@ function StatusBadge({ status }: { status: InvoiceStatus }) {
       <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} />
       {status}
     </span>
+  );
+}
+
+// ── Reminder helpers ──────────────────────────────────────────────────────────
+
+const REMINDER_LABELS: Record<ReminderType, string> = {
+  "7day":  "7-day reminder",
+  "14day": "14-day reminder",
+  "30day": "30-day reminder",
+};
+
+const REMINDER_ORDER: ReminderType[] = ["7day", "14day", "30day"];
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+
+interface ToastState {
+  message: string;
+  type: "success" | "error";
+  id: number;
+}
+
+function Toast({ toast, onDismiss }: { toast: ToastState; onDismiss: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(onDismiss, 4500);
+    return () => clearTimeout(t);
+  }, [toast.id, onDismiss]);
+
+  const isSuccess = toast.type === "success";
+  return (
+    <div
+      className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 shadow-lg transition-all ${
+        isSuccess
+          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+          : "border-red-200 bg-red-50 text-red-800"
+      }`}
+    >
+      {isSuccess
+        ? <CheckCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-500" />
+        : <X className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-500" />
+      }
+      <p className="text-sm font-medium leading-snug">{toast.message}</p>
+      <button
+        onClick={onDismiss}
+        className="ml-1 flex-shrink-0 rounded p-0.5 opacity-60 hover:opacity-100"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
   );
 }
 
@@ -59,11 +118,17 @@ export default function InvoiceDetailPage({
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
 
-  const [invoice, setInvoice]       = useState<InvoiceDoc | null>(null);
-  const [userName, setUserName]     = useState("");
-  const [userEmail, setUserEmail]   = useState("");
-  const [loading, setLoading]       = useState(true);
-  const [markingPaid, setMarkingPaid] = useState(false);
+  const [invoice, setInvoice]               = useState<InvoiceDoc | null>(null);
+  const [userName, setUserName]             = useState("");
+  const [userEmail, setUserEmail]           = useState("");
+  const [loading, setLoading]               = useState(true);
+  const [markingPaid, setMarkingPaid]       = useState(false);
+  const [sending, setSending]               = useState(false);
+  const [reminders, setReminders]           = useState<ReminderDoc[]>([]);
+  const [loadingReminders, setLoadingReminders] = useState(true);
+  const [sendingReminder, setSendingReminder]   = useState(false);
+  const [toast, setToast]                   = useState<ToastState | null>(null);
+  const toastId                              = useRef(0);
 
   useEffect(() => {
     if (authLoading) return;
@@ -83,7 +148,88 @@ export default function InvoiceDetailPage({
         setUserEmail(d.email ?? "");
       }
     }).finally(() => setLoading(false));
+
+    getDocs(
+      query(
+        collection(db, "users", uid, "reminders"),
+        where("invoiceId", "==", invoiceId),
+      ),
+    ).then((snap) => {
+      const docs: ReminderDoc[] = snap.docs.map((d) => ({ id: d.id, ...(d.data() as import("@/types").Reminder) }));
+      docs.sort(
+        (a, b) =>
+          REMINDER_ORDER.indexOf(a.type) - REMINDER_ORDER.indexOf(b.type),
+      );
+      setReminders(docs);
+    }).finally(() => setLoadingReminders(false));
   }, [user, authLoading, invoiceId, router]);
+
+  function showToast(message: string, type: "success" | "error") {
+    toastId.current += 1;
+    setToast({ message, type, id: toastId.current });
+  }
+
+  // ── Send invoice ────────────────────────────────────────────────────────────
+
+  async function handleSend() {
+    if (!invoice || !user || sending) return;
+    setSending(true);
+    try {
+      const token = await user.getIdToken();
+      const res   = await fetch("/api/invoices/send", {
+        method: "POST",
+        headers: {
+          "Content-Type":  "application/json",
+          "Authorization": `Bearer ${token}`,
+        },
+        body: JSON.stringify({ invoiceId: invoice.id }),
+      });
+
+      const data = await res.json() as { success?: boolean; message?: string; error?: string };
+
+      if (!res.ok || !data.success) {
+        showToast(data.error ?? "Something went wrong. Please try again.", "error");
+        return;
+      }
+
+      setInvoice((prev) => prev ? { ...prev, status: "sent" } : prev);
+      showToast(data.message ?? `Invoice sent to ${invoice.clientEmail}`, "success");
+    } catch {
+      showToast("Network error. Please check your connection and try again.", "error");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  // ── Send reminder now ────────────────────────────────────────────────────────
+
+  async function handleSendReminder() {
+    if (!invoice || !user || sendingReminder) return;
+    setSendingReminder(true);
+    try {
+      const token = await user.getIdToken();
+      const res   = await fetch("/api/invoices/remind", {
+        method: "POST",
+        headers: {
+          "Content-Type":  "application/json",
+          "Authorization": `Bearer ${token}`,
+        },
+        body: JSON.stringify({ invoiceId: invoice.id }),
+      });
+      const data = await res.json() as { success?: boolean; message?: string; error?: string };
+      if (!res.ok || !data.success) {
+        showToast(data.error ?? "Failed to send reminder.", "error");
+        return;
+      }
+      showToast(data.message ?? "Reminder sent.", "success");
+    } catch {
+      showToast("Network error. Please try again.", "error");
+    } finally {
+      setSendingReminder(false);
+    }
+  }
+
+  // ── Mark as paid ────────────────────────────────────────────────────────────
 
   async function handleMarkPaid() {
     if (!invoice || !user) return;
@@ -101,6 +247,8 @@ export default function InvoiceDetailPage({
     downloadInvoicePDF(invoice, { name: userName, email: userEmail || undefined });
   }
 
+  // ── Render guards ───────────────────────────────────────────────────────────
+
   if (authLoading || loading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -111,8 +259,9 @@ export default function InvoiceDetailPage({
 
   if (!invoice) return null;
 
-  const issueDate = fmtTs(invoice.issueDate ?? invoice.createdAt);
-  const dueDate   = fmtTs(invoice.dueDate);
+  const issueDate   = fmtTs(invoice.issueDate ?? invoice.createdAt);
+  const dueDate     = fmtTs(invoice.dueDate);
+  const alreadySent = invoice.status === "sent" || invoice.status === "paid";
   const canMarkPaid = invoice.status === "sent" || invoice.status === "overdue";
 
   return (
@@ -145,13 +294,17 @@ export default function InvoiceDetailPage({
               Edit
             </Link>
 
+            {/* Send / Resend button */}
             <button
-              disabled
-              title="Coming soon"
-              className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-400 disabled:cursor-not-allowed"
+              onClick={handleSend}
+              disabled={sending || alreadySent}
+              className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 enabled:hover:bg-zinc-50 enabled:text-zinc-600 disabled:text-zinc-400"
             >
-              <SendHorizontal className="h-3.5 w-3.5" />
-              Send
+              {sending
+                ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                : <SendHorizontal className="h-3.5 w-3.5" />
+              }
+              {sending ? "Sending…" : alreadySent ? "Resend" : "Send"}
             </button>
 
             {canMarkPaid && (
@@ -182,8 +335,6 @@ export default function InvoiceDetailPage({
       {/* ── Invoice document ───────────────────────────────────────────────────── */}
       <div className="mx-auto max-w-4xl px-4 py-10">
         <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-[0_2px_24px_-4px_rgba(0,0,0,0.08)]">
-
-          {/* Inner document padding */}
           <div className="px-10 py-10">
 
             {/* Header */}
@@ -206,7 +357,6 @@ export default function InvoiceDetailPage({
 
             {/* Two-column meta */}
             <div className="grid grid-cols-2 gap-8">
-              {/* Bill to */}
               <div>
                 <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-teal-600">
                   Bill to
@@ -223,7 +373,6 @@ export default function InvoiceDetailPage({
                 )}
               </div>
 
-              {/* Invoice details */}
               <div>
                 <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-teal-600">
                   Invoice details
@@ -243,7 +392,7 @@ export default function InvoiceDetailPage({
               </div>
             </div>
 
-            {/* Line items table */}
+            {/* Line items */}
             <div className="mt-9 overflow-hidden rounded-xl border border-zinc-100">
               <table className="w-full text-sm">
                 <thead>
@@ -256,10 +405,7 @@ export default function InvoiceDetailPage({
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
                   {invoice.lineItems.map((item, i) => (
-                    <tr
-                      key={i}
-                      className={i % 2 === 1 ? "bg-zinc-50" : "bg-white"}
-                    >
+                    <tr key={i} className={i % 2 === 1 ? "bg-zinc-50" : "bg-white"}>
                       <td className="px-4 py-3 text-zinc-700">{item.description}</td>
                       <td className="px-4 py-3 text-right text-zinc-500">{item.qty}</td>
                       <td className="px-4 py-3 text-right text-zinc-500">{fmt(item.rate)}</td>
@@ -309,6 +455,120 @@ export default function InvoiceDetailPage({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* ── Reminder schedule ─────────────────────────────────────────────────── */}
+      <div className="mt-5 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-[0_1px_6px_-1px_rgba(0,0,0,0.05)]">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-zinc-100 px-6 py-4">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-800">Reminder schedule</h2>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              Automated overdue reminders sent to {invoice.clientEmail}
+            </p>
+          </div>
+          <button
+            onClick={handleSendReminder}
+            disabled={sendingReminder || invoice.status === "paid"}
+            title={invoice.status === "paid" ? "Invoice is already paid" : "Send a reminder email now"}
+            className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {sendingReminder
+              ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              : <Bell className="h-3.5 w-3.5" />
+            }
+            {sendingReminder ? "Sending…" : "Send reminder now"}
+          </button>
+        </div>
+
+        {/* Timeline */}
+        <div className="px-6 py-5">
+          {loadingReminders ? (
+            <div className="space-y-5">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="flex items-center gap-4">
+                  <div className="h-7 w-7 animate-pulse rounded-full bg-zinc-100" />
+                  <div className="flex-1 space-y-1.5">
+                    <div className="h-3 w-32 animate-pulse rounded bg-zinc-100" />
+                    <div className="h-2.5 w-24 animate-pulse rounded bg-zinc-100" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : reminders.length === 0 ? (
+            <p className="text-sm text-zinc-400">
+              No reminders scheduled. Reminders are created automatically when you send an invoice.
+            </p>
+          ) : (
+            <ol className="relative ml-3 space-y-0 border-l border-zinc-200">
+              {reminders.map((reminder, i) => {
+                const isSent    = reminder.sent;
+                const isLast    = i === reminders.length - 1;
+                const schedDate = reminder.scheduledFor
+                  ? format(reminder.scheduledFor.toDate(), "MMM d, yyyy")
+                  : "—";
+                const sentDate = reminder.sentAt
+                  ? format(reminder.sentAt.toDate(), "MMM d, yyyy 'at' h:mm a")
+                  : null;
+
+                return (
+                  <li key={reminder.id} className={`ml-5 ${isLast ? "" : "pb-7"}`}>
+                    {/* Timeline dot */}
+                    <span
+                      className={`absolute -left-3.5 flex h-7 w-7 items-center justify-center rounded-full border-2 ${
+                        isSent
+                          ? "border-emerald-500 bg-emerald-500"
+                          : "border-zinc-300 bg-white"
+                      }`}
+                    >
+                      {isSent
+                        ? <Check className="h-3.5 w-3.5 text-white" strokeWidth={2.5} />
+                        : <Clock className="h-3.5 w-3.5 text-zinc-400" />
+                      }
+                    </span>
+
+                    {/* Content */}
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-sm font-medium text-zinc-800">
+                          {REMINDER_LABELS[reminder.type]}
+                        </p>
+                        <p className="mt-0.5 text-xs text-zinc-400">
+                          Scheduled for {schedDate}
+                        </p>
+                        {sentDate && (
+                          <p className="mt-0.5 text-xs text-emerald-600">
+                            Sent {sentDate}
+                          </p>
+                        )}
+                      </div>
+                      <span
+                        className={`mt-0.5 inline-flex flex-shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          isSent
+                            ? "bg-emerald-50 text-emerald-600"
+                            : "bg-zinc-100 text-zinc-500"
+                        }`}
+                      >
+                        {isSent ? (
+                          <><CheckCircle className="h-3 w-3" /> Sent</>
+                        ) : (
+                          <><Clock className="h-3 w-3" /> Pending</>
+                        )}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+      </div>
+
+      {/* ── Toast ──────────────────────────────────────────────────────────────── */}
+      <div className="fixed bottom-6 right-6 z-50 w-80">
+        {toast && (
+          <Toast toast={toast} onDismiss={() => setToast(null)} />
+        )}
       </div>
     </div>
   );

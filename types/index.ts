@@ -50,6 +50,7 @@ export interface Invoice {
   status: InvoiceStatus;
   dueDate: Timestamp;
   notes?: string;
+  paymentLink?: string;
   sentAt: Timestamp | null;
   paidAt: Timestamp | null;
   createdAt: Timestamp;
@@ -64,6 +65,7 @@ export interface Reminder {
   scheduledFor: Timestamp;
   type: ReminderType;
   sent: boolean;
+  sentAt?: Timestamp;
 }
 
 // ── Firestore document shapes with IDs (for reads) ───────────────────────────
