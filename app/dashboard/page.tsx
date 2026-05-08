@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { format, startOfMonth } from "date-fns";
 import {
   DollarSign,
@@ -84,7 +83,6 @@ interface Metrics {
 
 export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
 
   const [metrics, setMetrics]         = useState<Metrics | null>(null);
   const [recentInvoices, setRecent]   = useState<InvoiceDoc[]>([]);
@@ -92,7 +90,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) { router.replace("/auth/login"); return; }
+    if (!user) return;
 
     const uid = user.uid;
     const monthStart = startOfMonth(new Date());
@@ -122,7 +120,7 @@ export default function DashboardPage() {
 
       setRecent(invoices.slice(0, 5));
     }).finally(() => setLoading(false));
-  }, [user, authLoading, router]);
+  }, [user, authLoading]);
 
   const firstName = user?.displayName?.split(" ")[0] ?? "there";
   const monthName = format(new Date(), "MMMM");

@@ -2,7 +2,6 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Building2,
@@ -47,7 +46,6 @@ export default function ClientDetailPage({
 }) {
   const { clientId } = use(params);
   const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
 
   const [client, setClient] = useState<ClientDoc | null>(null);
   const [invoices, setInvoices] = useState<InvoiceDoc[]>([]);
@@ -56,10 +54,7 @@ export default function ClientDetailPage({
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
-      router.replace("/auth/login");
-      return;
-    }
+    if (!user) return;
 
     async function load() {
       const clientData = await getClient(user!.uid, clientId);
@@ -83,7 +78,7 @@ export default function ClientDetailPage({
     }
 
     load();
-  }, [user, authLoading, clientId, router]);
+  }, [user, authLoading, clientId]);
 
   if (authLoading || loading) {
     return (

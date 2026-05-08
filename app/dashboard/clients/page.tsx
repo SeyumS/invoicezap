@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Plus, Users, Mail, Building2, FileText } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getClients, deleteClient } from "@/lib/clients";
@@ -10,20 +9,16 @@ import type { ClientDoc } from "@/types";
 
 export default function ClientsPage() {
   const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
   const [clients, setClients] = useState<ClientDoc[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
-      router.replace("/auth/login");
-      return;
-    }
+    if (!user) return;
     getClients(user.uid)
       .then(setClients)
       .finally(() => setLoading(false));
-  }, [user, authLoading, router]);
+  }, [user, authLoading]);
 
   async function handleDelete(clientId: string, name: string) {
     if (!user) return;

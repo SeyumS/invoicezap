@@ -88,6 +88,30 @@ export async function POST(req: NextRequest) {
     return badRequest("Invoice is already paid");
   }
 
+  // ── Free plan monthly invoice limit ──────────────────────────────────────
+
+  if (userData.plan === "free") {
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+
+    const countSnap = await adminDb
+      .collection(`users/${uid}/invoices`)
+      .where("createdAt", ">=", Timestamp.fromDate(monthStart))
+      .count()
+      .get();
+
+    if (countSnap.data().count >= 3) {
+      return NextResponse.json(
+        {
+          error:   "limit_reached",
+          message: "You've reached the 3 invoice limit for the free plan. Upgrade to Pro for unlimited invoices.",
+        },
+        { status: 403 },
+      );
+    }
+  }
+
   const invoice: InvoiceDoc = { id: invoiceId, ...invoiceData };
   const user = { name: userData.name, email: userData.email };
 
@@ -110,6 +134,9 @@ export async function POST(req: NextRequest) {
     const link = await stripe.paymentLinks.create({
       line_items: [{ price: price.id, quantity: 1 }],
       metadata: { invoiceId, uid },
+      // Declaratively stamp every PaymentIntent created from this link so
+      // the payment_intent.succeeded webhook can resolve invoiceId + uid.
+      payment_intent_data: { metadata: { invoiceId, uid } },
       after_completion: {
         type: "redirect",
         redirect: {

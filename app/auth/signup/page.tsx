@@ -49,6 +49,14 @@ async function createUserDoc(uid: string, name: string, email: string) {
   });
 }
 
+async function ensureUserDoc(uid: string, name: string, email: string) {
+  await setDoc(
+    doc(db, "users", uid),
+    { name, email, plan: "free", invoiceCount: 0, stripeCustomerId: null, createdAt: serverTimestamp() },
+    { merge: true },
+  );
+}
+
 export default function SignupPage() {
   const router = useRouter();
   const [authError, setAuthError] = useState<string | null>(null);
@@ -77,7 +85,7 @@ export default function SignupPage() {
     try {
       const credential = await signInWithGoogle();
       const { user } = credential;
-      await createUserDoc(user.uid, user.displayName ?? "", user.email ?? "");
+      await ensureUserDoc(user.uid, user.displayName ?? "", user.email ?? "");
       router.push("/dashboard/clients");
     } catch (err) {
       setAuthError(getAuthError(err));

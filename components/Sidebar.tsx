@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -11,6 +12,8 @@ import {
   LogOut,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { doc, onSnapshot } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { signOut } from "@/lib/auth";
 
@@ -29,6 +32,17 @@ export default function Sidebar() {
   const pathname = usePathname();
   const router   = useRouter();
   const { user } = useAuth();
+  const [isPro, setIsPro] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    const unsub = onSnapshot(
+      doc(db, "users", user.uid),
+      (snap) => { if (snap.exists()) setIsPro(snap.data().plan === "pro"); },
+      () => {},
+    );
+    return unsub;
+  }, [user]);
 
   async function handleSignOut() {
     await signOut();
@@ -83,16 +97,18 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      {/* Upgrade CTA */}
-      <div className="px-3 pb-3">
-        <Link
-          href="/dashboard/upgrade"
-          className="flex items-center gap-2.5 rounded-lg bg-gradient-to-r from-teal-500 to-teal-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
-        >
-          <Zap className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={2.5} />
-          Upgrade to Pro
-        </Link>
-      </div>
+      {/* Upgrade CTA — hidden for Pro users */}
+      {!isPro && (
+        <div className="px-3 pb-3">
+          <Link
+            href="/dashboard/upgrade"
+            className="flex items-center gap-2.5 rounded-lg bg-gradient-to-r from-teal-500 to-teal-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
+          >
+            <Zap className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={2.5} />
+            Upgrade to Pro
+          </Link>
+        </div>
+      )}
 
       {/* Divider */}
       <div className="mx-3 border-t border-zinc-100" />

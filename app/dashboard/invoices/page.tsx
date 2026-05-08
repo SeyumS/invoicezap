@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { Plus, Receipt } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -40,18 +39,17 @@ function StatusBadge({ status }: { status: InvoiceStatus }) {
 
 export default function InvoicesPage() {
   const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
   const [invoices, setInvoices] = useState<InvoiceDoc[]>([]);
   const [loading, setLoading]   = useState(true);
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) { router.replace("/auth/login"); return; }
+    if (!user) return;
 
     getInvoices(user.uid)
       .then(setInvoices)
       .finally(() => setLoading(false));
-  }, [user, authLoading, router]);
+  }, [user, authLoading]);
 
   if (authLoading || loading) {
     return (

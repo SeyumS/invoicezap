@@ -132,7 +132,7 @@ export default function InvoiceDetailPage({
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) { router.replace("/auth/login"); return; }
+    if (!user) return;
 
     const uid = user.uid;
 

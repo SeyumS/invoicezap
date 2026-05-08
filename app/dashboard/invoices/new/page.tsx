@@ -10,17 +10,22 @@ import {
   collection,
   addDoc,
   doc,
+  getDoc,
+  getDocs,
+  getCountFromServer,
+  query,
+  where,
   updateDoc,
   increment,
   serverTimestamp,
   Timestamp,
 } from "firebase/firestore";
-import { ArrowLeft, Plus, SendHorizontal, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, SendHorizontal, Trash2, Zap } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/hooks/useAuth";
 import { getClients } from "@/lib/clients";
 import { getNextInvoiceNumber } from "@/lib/invoices";
-import type { ClientDoc } from "@/types";
+import type { ClientDoc, Plan } from "@/types";
 
 // ── Schema ────────────────────────────────────────────────────────────────────
 
@@ -75,10 +80,12 @@ function InvoiceBuilder() {
   const searchParams = useSearchParams();
   const preselectedClientId = searchParams.get("clientId") ?? "";
 
-  const [clients, setClients] = useState<ClientDoc[]>([]);
-  const [loadingData, setLoadingData] = useState(true);
-  const [saving, setSaving] = useState<"draft" | "send" | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [clients, setClients]           = useState<ClientDoc[]>([]);
+  const [loadingData, setLoadingData]   = useState(true);
+  const [userPlan, setUserPlan]         = useState<Plan>("free");
+  const [saving, setSaving]             = useState<"draft" | "send" | null>(null);
+  const [saveError, setSaveError]       = useState<string | null>(null);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
   const {
     register,
@@ -118,20 +125,22 @@ function InvoiceBuilder() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) { router.replace("/auth/login"); return; }
+    if (!user) return;
 
     async function load() {
-      const [clientList, nextNumber] = await Promise.all([
+      const [clientList, nextNumber, userSnap] = await Promise.all([
         getClients(user!.uid),
         getNextInvoiceNumber(user!.uid),
+        getDoc(doc(db, "users", user!.uid)),
       ]);
       setClients(clientList);
       setValue("number", nextNumber);
+      if (userSnap.exists()) setUserPlan((userSnap.data().plan as Plan) ?? "free");
       setLoadingData(false);
     }
 
     load();
-  }, [user, authLoading, router, setValue]);
+  }, [user, authLoading, setValue]);
 
   // ── Save ───────────────────────────────────────────────────────────────────
 
@@ -141,6 +150,26 @@ function InvoiceBuilder() {
     setSaveError(null);
 
     try {
+      // ── Free plan monthly limit check ──────────────────────────────────────
+      if (userPlan === "free") {
+        const monthStart = new Date();
+        monthStart.setDate(1);
+        monthStart.setHours(0, 0, 0, 0);
+
+        const countSnap = await getCountFromServer(
+          query(
+            collection(db, "users", user.uid, "invoices"),
+            where("createdAt", ">=", Timestamp.fromDate(monthStart)),
+          ),
+        );
+
+        if (countSnap.data().count >= 3) {
+          setShowUpgradeModal(true);
+          setSaving(null);
+          return;
+        }
+      }
+      // ──────────────────────────────────────────────────────────────────────
       const lineItems = data.lineItems.map(({ description, qty, rate }) => ({
         description,
         qty,
@@ -485,6 +514,58 @@ function InvoiceBuilder() {
           </div>
         </div>
       </div>
+      {/* ── Upgrade modal ─────────────────────────────────────────────────── */}
+      {showUpgradeModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+          onClick={() => setShowUpgradeModal(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white p-7 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Icon */}
+            <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50">
+              <Zap className="h-6 w-6 text-teal-600" strokeWidth={2.5} />
+            </div>
+
+            {/* Copy */}
+            <h2 className="text-lg font-bold text-zinc-900">Invoice limit reached</h2>
+            <p className="mt-2 text-sm leading-relaxed text-zinc-500">
+              You&apos;ve created 3 invoices this month — the limit for the Free plan.
+              Upgrade to Pro for <strong className="text-zinc-700">unlimited invoices</strong>,
+              automated reminders, and Stripe payment tracking.
+            </p>
+
+            {/* Features */}
+            <ul className="mt-4 space-y-1.5 text-sm text-zinc-600">
+              {["Unlimited invoices", "Automated reminders", "Payment tracking"].map((f) => (
+                <li key={f} className="flex items-center gap-2">
+                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-teal-100 text-teal-600 text-[10px] font-bold">✓</span>
+                  {f}
+                </li>
+              ))}
+            </ul>
+
+            {/* Actions */}
+            <div className="mt-6 flex gap-3">
+              <button
+                onClick={() => setShowUpgradeModal(false)}
+                className="flex-1 rounded-xl border border-zinc-200 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50"
+              >
+                Cancel
+              </button>
+              <Link
+                href="/dashboard/upgrade"
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-600 py-2.5 text-sm font-bold text-white transition hover:bg-teal-700"
+              >
+                <Zap className="h-3.5 w-3.5" strokeWidth={2.5} />
+                Upgrade to Pro
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
