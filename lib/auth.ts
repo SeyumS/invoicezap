@@ -1,8 +1,7 @@
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  signInWithRedirect,
-  getRedirectResult,
+  signInWithPopup,
   GoogleAuthProvider,
   signOut as firebaseSignOut,
   onAuthStateChanged as firebaseOnAuthStateChanged,
@@ -22,11 +21,7 @@ export function signUpWithEmail(email: string, password: string) {
 }
 
 export function signInWithGoogle() {
-  return signInWithRedirect(auth, googleProvider);
-}
-
-export function getGoogleRedirectResult() {
-  return getRedirectResult(auth);
+  return signInWithPopup(auth, googleProvider);
 }
 
 export function signOut() {
@@ -47,5 +42,5 @@ export function getAuthError(err: unknown): string {
     "auth/network-request-failed": "Network error. Check your connection.",
     "auth/weak-password": "Password must be at least 6 characters.",
   };
-  return messages[code] ?? "Something went wrong. Please try again.";
+  return messages[code] ?? `Sign-in failed (${code || "unknown"}). Please try again.`;
 }

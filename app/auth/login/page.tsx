@@ -64,10 +64,12 @@ function LoginForm() {
     setAuthError(null);
     setGoogleLoading(true);
     try {
-      await signInWithGoogle(); // triggers redirect — page navigates away
+      await signInWithGoogle();
+      router.push(redirectTo);
     } catch (err) {
-      setGoogleLoading(false);
       setAuthError(getAuthError(err));
+    } finally {
+      setGoogleLoading(false);
     }
   }
 

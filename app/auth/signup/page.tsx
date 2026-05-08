@@ -90,10 +90,13 @@ export default function SignupPage() {
     setAuthError(null);
     setGoogleLoading(true);
     try {
-      await signInWithGoogle(); // triggers redirect — page navigates away
+      const credential = await signInWithGoogle();
+      await ensureUserDoc(credential.user.uid, credential.user.displayName ?? "", credential.user.email ?? "");
+      router.push("/dashboard/clients");
     } catch (err) {
-      setGoogleLoading(false);
       setAuthError(getAuthError(err));
+    } finally {
+      setGoogleLoading(false);
     }
   }
 
