@@ -1,12 +1,13 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { signInWithEmail, signInWithGoogle, getAuthError } from "@/lib/auth";
+import { useAuth } from "@/contexts/AuthContext";
 
 const schema = z.object({
   email: z.string().email("Invalid email address"),
@@ -33,9 +34,15 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect") ?? "/dashboard/clients";
+  const { user, loading: authLoading } = useAuth();
 
   const [authError, setAuthError] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
+
+  // Redirect once auth resolves (handles Google redirect return)
+  useEffect(() => {
+    if (!authLoading && user) router.push(redirectTo);
+  }, [user, authLoading, redirectTo, router]);
 
   const {
     register,
@@ -57,12 +64,10 @@ function LoginForm() {
     setAuthError(null);
     setGoogleLoading(true);
     try {
-      await signInWithGoogle();
-      router.push(redirectTo);
+      await signInWithGoogle(); // triggers redirect — page navigates away
     } catch (err) {
-      setAuthError(getAuthError(err));
-    } finally {
       setGoogleLoading(false);
+      setAuthError(getAuthError(err));
     }
   }
 

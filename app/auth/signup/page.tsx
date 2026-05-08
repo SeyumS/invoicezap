@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -9,6 +9,7 @@ import { z } from "zod";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { signUpWithEmail, signInWithGoogle, getAuthError } from "@/lib/auth";
+import { useAuth } from "@/contexts/AuthContext";
 
 const schema = z
   .object({
@@ -59,8 +60,14 @@ async function ensureUserDoc(uid: string, name: string, email: string) {
 
 export default function SignupPage() {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const [authError, setAuthError] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
+
+  // Redirect once auth resolves (handles Google redirect return)
+  useEffect(() => {
+    if (!authLoading && user) router.push("/dashboard/clients");
+  }, [user, authLoading, router]);
 
   const {
     register,
@@ -83,14 +90,10 @@ export default function SignupPage() {
     setAuthError(null);
     setGoogleLoading(true);
     try {
-      const credential = await signInWithGoogle();
-      const { user } = credential;
-      await ensureUserDoc(user.uid, user.displayName ?? "", user.email ?? "");
-      router.push("/dashboard/clients");
+      await signInWithGoogle(); // triggers redirect — page navigates away
     } catch (err) {
-      setAuthError(getAuthError(err));
-    } finally {
       setGoogleLoading(false);
+      setAuthError(getAuthError(err));
     }
   }
 
