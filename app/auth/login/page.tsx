@@ -65,6 +65,7 @@ function LoginForm() {
     setGoogleLoading(true);
     try {
       await signInWithGoogle();
+      document.cookie = "__session=1; path=/; max-age=86400; SameSite=Lax";
       router.push(redirectTo);
     } catch (err) {
       setAuthError(getAuthError(err));

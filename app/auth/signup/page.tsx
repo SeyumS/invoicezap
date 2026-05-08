@@ -91,6 +91,7 @@ export default function SignupPage() {
     setGoogleLoading(true);
     try {
       const credential = await signInWithGoogle();
+      document.cookie = "__session=1; path=/; max-age=86400; SameSite=Lax";
       await ensureUserDoc(credential.user.uid, credential.user.displayName ?? "", credential.user.email ?? "");
       router.push("/dashboard/clients");
     } catch (err) {
