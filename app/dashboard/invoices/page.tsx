@@ -53,8 +53,40 @@ export default function InvoicesPage() {
 
   if (authLoading || loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-teal-500 border-t-transparent" />
+      <div className="min-h-screen bg-zinc-50 px-4 py-10">
+        <div className="mx-auto max-w-5xl">
+          <div className="mb-8 flex items-center justify-between">
+            <div>
+              <div className="h-7 w-24 animate-pulse rounded-lg bg-zinc-200" />
+              <div className="mt-2 h-4 w-20 animate-pulse rounded bg-zinc-100" />
+            </div>
+            <div className="h-9 w-32 animate-pulse rounded-lg bg-zinc-200" />
+          </div>
+          <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-[0_2px_12px_-2px_rgba(0,0,0,0.06)]">
+            <div className="flex gap-6 border-b border-zinc-100 bg-zinc-50 px-5 py-3.5">
+              {[80, 0, 64, 96, 56].map((w, i) => (
+                <div
+                  key={i}
+                  className={`h-3 animate-pulse rounded bg-zinc-200 ${i === 1 ? "flex-1" : ""}`}
+                  style={i !== 1 ? { width: w } : undefined}
+                />
+              ))}
+            </div>
+            {[...Array(5)].map((_, i) => (
+              <div key={i} className="flex items-center gap-6 border-b border-zinc-100 px-5 py-4 last:border-0">
+                <div className="h-3.5 w-20 animate-pulse rounded bg-zinc-100 font-mono" />
+                <div className="flex-1 space-y-1.5">
+                  <div className="h-3.5 w-36 animate-pulse rounded bg-zinc-100" />
+                  <div className="h-3 w-24 animate-pulse rounded bg-zinc-100/60" />
+                </div>
+                <div className="h-3.5 w-16 animate-pulse rounded bg-zinc-100" />
+                <div className="h-3.5 w-24 animate-pulse rounded bg-zinc-100" />
+                <div className="h-5 w-14 animate-pulse rounded-full bg-zinc-100" />
+                <div className="h-6 w-10 animate-pulse rounded bg-zinc-100" />
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
@@ -87,7 +119,7 @@ export default function InvoicesPage() {
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-200 bg-white py-24 text-center">
             <Receipt className="mb-4 h-10 w-10 text-zinc-300" />
             <p className="text-sm font-medium text-zinc-500">No invoices yet</p>
-            <p className="mt-1 text-xs text-zinc-400">Create your first invoice to get started.</p>
+            <p className="mt-1 text-xs text-zinc-400">Create your first invoice to get paid faster.</p>
             <Link
               href="/dashboard/invoices/new"
               className="mt-5 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-700"
@@ -97,7 +129,8 @@ export default function InvoicesPage() {
           </div>
         ) : (
           <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-[0_2px_12px_-2px_rgba(0,0,0,0.06)]">
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
               <thead>
                 <tr className="border-b border-zinc-100 bg-zinc-50">
                   <th className="px-5 py-3.5 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
@@ -152,6 +185,7 @@ export default function InvoicesPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </div>

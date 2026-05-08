@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
@@ -14,7 +14,6 @@ import {
   Edit,
   LoaderCircle,
   SendHorizontal,
-  X,
 } from "lucide-react";
 import {
   collection,
@@ -26,6 +25,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/contexts/ToastContext";
 import { getInvoice, updateInvoiceStatus } from "@/lib/invoices";
 import { downloadInvoicePDF } from "@/lib/generateInvoicePDF";
 import type { InvoiceDoc, InvoiceStatus, ReminderDoc, ReminderType } from "@/types";
@@ -69,44 +69,6 @@ const REMINDER_LABELS: Record<ReminderType, string> = {
 
 const REMINDER_ORDER: ReminderType[] = ["7day", "14day", "30day"];
 
-// ── Toast ─────────────────────────────────────────────────────────────────────
-
-interface ToastState {
-  message: string;
-  type: "success" | "error";
-  id: number;
-}
-
-function Toast({ toast, onDismiss }: { toast: ToastState; onDismiss: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onDismiss, 4500);
-    return () => clearTimeout(t);
-  }, [toast.id, onDismiss]);
-
-  const isSuccess = toast.type === "success";
-  return (
-    <div
-      className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 shadow-lg transition-all ${
-        isSuccess
-          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-          : "border-red-200 bg-red-50 text-red-800"
-      }`}
-    >
-      {isSuccess
-        ? <CheckCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-500" />
-        : <X className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-500" />
-      }
-      <p className="text-sm font-medium leading-snug">{toast.message}</p>
-      <button
-        onClick={onDismiss}
-        className="ml-1 flex-shrink-0 rounded p-0.5 opacity-60 hover:opacity-100"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
-    </div>
-  );
-}
-
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function InvoiceDetailPage({
@@ -116,6 +78,7 @@ export default function InvoiceDetailPage({
 }) {
   const { invoiceId } = use(params);
   const { user, loading: authLoading } = useAuth();
+  const { toast: showToast } = useToast();
   const router = useRouter();
 
   const [invoice, setInvoice]               = useState<InvoiceDoc | null>(null);
@@ -127,8 +90,6 @@ export default function InvoiceDetailPage({
   const [reminders, setReminders]           = useState<ReminderDoc[]>([]);
   const [loadingReminders, setLoadingReminders] = useState(true);
   const [sendingReminder, setSendingReminder]   = useState(false);
-  const [toast, setToast]                   = useState<ToastState | null>(null);
-  const toastId                              = useRef(0);
 
   useEffect(() => {
     if (authLoading) return;
@@ -163,11 +124,6 @@ export default function InvoiceDetailPage({
       setReminders(docs);
     }).finally(() => setLoadingReminders(false));
   }, [user, authLoading, invoiceId, router]);
-
-  function showToast(message: string, type: "success" | "error") {
-    toastId.current += 1;
-    setToast({ message, type, id: toastId.current });
-  }
 
   // ── Send invoice ────────────────────────────────────────────────────────────
 
@@ -564,12 +520,6 @@ export default function InvoiceDetailPage({
         </div>
       </div>
 
-      {/* ── Toast ──────────────────────────────────────────────────────────────── */}
-      <div className="fixed bottom-6 right-6 z-50 w-80">
-        {toast && (
-          <Toast toast={toast} onDismiss={() => setToast(null)} />
-        )}
-      </div>
     </div>
   );
 }

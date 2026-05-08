@@ -5,12 +5,15 @@ import Link from "next/link";
 import { Plus, Users, Mail, Building2, FileText } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getClients, deleteClient } from "@/lib/clients";
+import { useToast } from "@/contexts/ToastContext";
 import type { ClientDoc } from "@/types";
 
 export default function ClientsPage() {
   const { user, loading: authLoading } = useAuth();
-  const [clients, setClients] = useState<ClientDoc[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
+  const [clients, setClients]       = useState<ClientDoc[]>([]);
+  const [loading, setLoading]       = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -21,18 +24,49 @@ export default function ClientsPage() {
   }, [user, authLoading]);
 
   async function handleDelete(clientId: string, name: string) {
-    if (!user) return;
+    if (!user || deletingId) return;
     if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return;
-    await deleteClient(user.uid, clientId);
-    setClients((prev) => prev.filter((c) => c.id !== clientId));
+    setDeletingId(clientId);
+    try {
+      await deleteClient(user.uid, clientId);
+      setClients((prev) => prev.filter((c) => c.id !== clientId));
+      toast(`${name} deleted`);
+    } catch {
+      toast("Failed to delete client. Please try again.", "error");
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   if (authLoading || loading) {
     return (
-      <div className="p-8 space-y-3">
-        {[...Array(4)].map((_, i) => (
-          <div key={i} className="h-14 rounded-lg bg-zinc-100 animate-pulse" />
-        ))}
+      <div className="p-6 sm:p-8 max-w-5xl mx-auto">
+        <div className="flex items-center justify-between mb-8">
+          <div>
+            <div className="h-7 w-24 animate-pulse rounded-lg bg-zinc-200" />
+            <div className="mt-2 h-4 w-16 animate-pulse rounded bg-zinc-100" />
+          </div>
+          <div className="h-9 w-28 animate-pulse rounded-lg bg-zinc-200" />
+        </div>
+        <div className="overflow-hidden rounded-xl border border-zinc-200">
+          <div className="flex gap-4 border-b border-zinc-200 bg-zinc-50 px-4 py-3">
+            {[112, 128, 160, 48].map((w, i) => (
+              <div key={i} className="h-3 animate-pulse rounded bg-zinc-200" style={{ width: w }} />
+            ))}
+          </div>
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="flex items-center gap-4 border-b border-zinc-100 px-4 py-3.5 last:border-0">
+              <div className="h-4 w-28 animate-pulse rounded bg-zinc-100" />
+              <div className="h-4 w-32 animate-pulse rounded bg-zinc-100" />
+              <div className="h-4 w-40 animate-pulse rounded bg-zinc-100" />
+              <div className="h-4 w-8 animate-pulse rounded bg-zinc-100" />
+              <div className="ml-auto flex gap-3">
+                <div className="h-4 w-8 animate-pulse rounded bg-zinc-100" />
+                <div className="h-4 w-12 animate-pulse rounded bg-zinc-100" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -72,7 +106,8 @@ export default function ClientsPage() {
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-zinc-200">
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
             <thead className="bg-zinc-50 border-b border-zinc-200">
               <tr>
                 <th className="px-4 py-3 text-left font-medium text-zinc-500">
@@ -132,9 +167,10 @@ export default function ClientsPage() {
                       </Link>
                       <button
                         onClick={() => handleDelete(client.id, client.name)}
-                        className="text-xs text-red-400 hover:text-red-600 transition-colors"
+                        disabled={deletingId === client.id}
+                        className="text-xs text-red-400 transition-colors hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        Delete
+                        {deletingId === client.id ? "Deleting…" : "Delete"}
                       </button>
                     </div>
                   </td>
@@ -142,6 +178,7 @@ export default function ClientsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>

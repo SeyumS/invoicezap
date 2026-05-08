@@ -23,6 +23,7 @@ import {
 import { ArrowLeft, Plus, SendHorizontal, Trash2, Zap } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/contexts/ToastContext";
 import { getClients } from "@/lib/clients";
 import { getNextInvoiceNumber } from "@/lib/invoices";
 import type { ClientDoc, Plan } from "@/types";
@@ -76,6 +77,7 @@ const lineInput =
 
 function InvoiceBuilder() {
   const { user, loading: authLoading } = useAuth();
+  const { toast } = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
   const preselectedClientId = searchParams.get("clientId") ?? "";
@@ -203,9 +205,11 @@ function InvoiceBuilder() {
         }),
       ]);
 
+      toast("Invoice created successfully");
       router.push(`/dashboard/invoices/${ref.id}`);
     } catch {
       setSaveError("Failed to save. Please try again.");
+      toast("Failed to save invoice. Please try again.", "error");
     } finally {
       setSaving(null);
     }
@@ -275,7 +279,7 @@ function InvoiceBuilder() {
         <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-[0_4px_32px_-8px_rgba(0,0,0,0.10)]">
 
           {/* ── Header: Bill To + Invoice meta ── */}
-          <div className="grid grid-cols-2 gap-10 border-b border-zinc-100 px-10 py-8">
+          <div className="grid grid-cols-1 gap-6 border-b border-zinc-100 px-4 py-6 sm:grid-cols-2 sm:gap-10 sm:px-10 sm:py-8">
 
             {/* Bill To */}
             <div>
@@ -371,9 +375,10 @@ function InvoiceBuilder() {
           </div>
 
           {/* ── Line items ── */}
-          <div className="px-10 pt-7 pb-4">
+          <div className="overflow-x-auto px-4 pt-6 pb-4 sm:px-10 sm:pt-7">
 
             {/* Column headers */}
+            <div className="min-w-[540px]">
             <div className="mb-1.5 grid grid-cols-[1fr_68px_108px_92px_32px] items-center gap-4 px-1 text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-400">
               <span>Description</span>
               <span className="text-right">Qty</span>
@@ -438,6 +443,7 @@ function InvoiceBuilder() {
                 );
               })}
             </div>
+            </div>{/* end min-w wrapper */}
 
             {/* Add row */}
             <button
@@ -451,7 +457,7 @@ function InvoiceBuilder() {
           </div>
 
           {/* ── Totals ── */}
-          <div className="border-t border-zinc-100 px-10 py-7">
+          <div className="border-t border-zinc-100 px-4 py-6 sm:px-10 sm:py-7">
             <div className="ml-auto w-60">
 
               <div className="space-y-2 text-sm">
@@ -498,7 +504,7 @@ function InvoiceBuilder() {
           </div>
 
           {/* ── Notes ── */}
-          <div className="border-t border-zinc-100 px-10 pb-10 pt-6">
+          <div className="border-t border-zinc-100 px-4 pb-8 pt-5 sm:px-10 sm:pb-10 sm:pt-6">
             <label className="mb-2 block text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-400">
               Notes{" "}
               <span className="normal-case font-normal text-zinc-300">

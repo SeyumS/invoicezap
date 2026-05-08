@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Teal-600 rounded background -->
+  <rect width="32" height="32" rx="7" fill="#0d9488"/>
+  <!-- Lucide Zap polygon, scaled to ~18px and centered -->
+  <g transform="translate(7 7) scale(0.75)">
+    <polygon
+      points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"
+      fill="white"
+      stroke="white"
+      stroke-width="0.5"
+      stroke-linejoin="round"
+    />
+  </g>
+</svg>

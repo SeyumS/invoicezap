@@ -28,7 +28,12 @@ const NAV = [
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export default function Sidebar() {
+interface SidebarProps {
+  isOpen?: boolean;
+  onClose?: () => void;
+}
+
+export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const pathname = usePathname();
   const router   = useRouter();
   const { user } = useAuth();
@@ -63,7 +68,14 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="flex h-full w-56 flex-shrink-0 flex-col border-r border-zinc-100 bg-white">
+    <aside
+      className={`
+        fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-zinc-100 bg-white
+        transition-transform duration-300 ease-in-out
+        md:static md:z-auto md:w-56 md:translate-x-0
+        ${isOpen ? "translate-x-0" : "-translate-x-full"}
+      `}
+    >
 
       {/* Logo */}
       <div className="px-5 py-5">
@@ -83,6 +95,7 @@ export default function Sidebar() {
           <Link
             key={href}
             href={href}
+            onClick={onClose}
             className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
               isActive(href)
                 ? "bg-teal-50 text-teal-700"

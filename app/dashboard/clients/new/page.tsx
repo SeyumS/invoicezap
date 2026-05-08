@@ -9,6 +9,7 @@ import { z } from "zod";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { createClient } from "@/lib/clients";
+import { useToast } from "@/contexts/ToastContext";
 
 const schema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -44,6 +45,7 @@ const inputClass =
 export default function NewClientPage() {
   const { user } = useAuth();
   const router = useRouter();
+  const { toast } = useToast();
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -57,6 +59,7 @@ export default function NewClientPage() {
     setServerError(null);
     try {
       await createClient(user.uid, data);
+      toast("Client created successfully");
       router.push("/dashboard/clients");
     } catch {
       setServerError("Failed to save client. Please try again.");
